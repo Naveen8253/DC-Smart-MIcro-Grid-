@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DC Microgrid Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- Classes for themes, layout, and sidebar state will be added by JS -->
+    <div class="container">
+        
+        <!-- ===== SIDEBAR (Nav & MQTT) ===== -->
+        <nav class="sidebar">
+            <div class="sidebar-header">
+                <h3 id="site-title-display">Team Spark - Load Manager</h3>
+            </div>
+            
+            <!-- Navigation -->
+            <ul class="sidebar-links">
+                <li><a href="#home" class="sidebar-link active" data-icon="🏠">Home</a></li>
+                <li><a href="#control-panel" class="sidebar-link" data-icon="🎛️">Control Panel</a></li>
+                <li><a href="#history" class="sidebar-link" data-icon="📜">History</a></li>
+                <li><a href="#settings" class="sidebar-link" data-icon="⚙️">Settings</a></li>
+                <li><a href="#" id="btn-toggle-analytics" class="sidebar-link" data-icon="📊">Hide Analytics</a></li>
+            </ul>
+
+            <!-- MQTT Connection Panel -->
+            <div class="mqtt-panel">
+                <div class="mqtt-header">
+                    <h4>Broker (WS)</h4>
+                    <div id="mqtt-status" class="status-badge disconnected">Disconnected</div>
+                </div>
+                
+                <label for="broker-url">Server</label>
+                <!-- 
+                    *** THIS IS THE FIX *** We are trying a new, unsecure broker.
+                -->
+                <input type="text" id="broker-url" value="ws://test.mosquitto.org:8080">
+                
+                <label for="username">Username</label>
+                <input type="text" id="username" placeholder="(Optional)">
+                
+                <label for="password">Password</label>
+                <input type="password" id="password" placeholder="(Optional)">
+                
+                <label for="namespace">Namespace</label>
+                <input type="text" id="namespace" value="microgrid">
+
+                <label for="device-id">Device ID</label>
+                <input type="text" id="device-id" value="esp32_1">
+
+                <div class="btn-group">
+                    <button id="btn-connect" class="btn">Connect</button>
+                    <button id="btn-disconnect" class="btn btn-danger">Disconnect</button>
+                </div>
+            </div>
+
+            <!-- Sidebar Toggle Button -->
+            <button id="btn-toggle-sidebar" class="btn-toggle-sidebar">
+                <span class="icon">«</span>
+                <span class="text">Toggle Menu</span>
+            </button>
+        </nav>
+
+        <!-- ===== MAIN CONTENT (All Pages) ===== -->
+        <main class="main-content">
+            
+            <!-- ===== PAGE 1: HOME ===== -->
+            <section class="page-content" id="home">
+                <div class="page-header">
+                    <h2>Home</h2>
+                    <button class="btn" id="btn-edit-tiles">Rename Tiles</button>
+                </div>
+
+                <!-- Grid for editable tiles -->
+                <div class="card-grid-main home-grid">
+                    <!-- Sources Row -->
+                    <div class="card">
+                        <h4 class="editable-title" data-tile-id="source1">Solar</h4>
+                        <input type="text" class="edit-tile-input" style="display:none;">
+                        <p>Power: <span id="home-solar-power">--</span> W</p>
+                        <p>Voltage: <span id="home-solar-volt">--</span> V</p>
+                    </div>
+                    <div class="card">
+                        <h4 class="editable-title" data-tile-id="source2">Thermal</h4>
+                        <input type="text" class="edit-tile-input" style="display:none;">
+                        <p>Power: <span id="home-thermal-power">--</span> W</p>
+                        <p>Voltage: <span id="home-thermal-volt">--</span> V</p>
+                    </div>
+                    <div class="card">
+                        <h4 class="editable-title" data-tile-id="source3">Battery</h4>
+                        <input type="text" class="edit-tile-input" style="display:none;">
+                        <p>Power: <span id="home-batt-power">--</span> W</p>
+                        <p>SoC: <span id="home-batt-soc">--</span> %</p>
+                    </div>
+
+                    <!-- Loads Row -->
+                    <div class="card">
+                        <h4 class="editable-title" data-tile-id="load1">Low Priority Load</h4>
+                        <input type="text" class="edit-tile-input" style="display:none;">
+                        <p class="stat" id="home-load-low">--</p>
+                    </div>
+                    <div class="card">
+                        <h4 class="editable-title" data-tile-id="load2">Medium Priority Load</h4>
+                        <input type="text" class="edit-tile-input" style="display:none;">
+                        <p class="stat" id="home-load-med">--</p>
+                    </div>
+                    <div class="card">
+                        <h4 class="editable-title" data-tile-id="load3">High Priority Load</h4>
+                        <input type="text" class="edit-tile-input" style="display:none;">
+                        <p class="stat" id="home-load-high">--</p>
+                    </div>
+                </div>
+            </section>
+            
+            <!-- ===== PAGE 2: CONTROL PANEL ===== -->
+            <section class="page-content" id="control-panel" style="display: none;">
+                <div class="page-header">
+                    <h2>Control Panel</h2>
+                </div>
+                <div class="card-grid-main">
+                    <!-- Summary Cards -->
+                    <div class="card">
+                        <h3>Total Sources</h3>
+                        <p class="stat" id="cp-total-sources">0.00 W</p>
+                    </div>
+                    <div class="card">
+                        <h3>Total Loads</h3>
+                        <p class="stat" id="cp-total-loads">0.00 W</p>
+                    </div>
+                    <div class="card">
+                        <h3>Balance</h3>
+                        <p class="stat" id="cp-balance">0.00 W</p>
+                        <span id="cp-mode">Mode: --</span>
+                    </div>
+                    <!-- Detailed Source Cards -->
+                    <div class="card">
+                        <h4>Solar</h4>
+                        <p>Power: <span id="cp-solar-power">--</span> W</p>
+                        <p>Voltage: <span id="cp-solar-volt">--</span> V</p>
+                        <p>Current: <span id="cp-solar-curr">--</span> A</p>
+                    </div>
+                    <div class="card">
+                        <h4>Thermal</h4>
+                        <p>Power: <span id="cp-thermal-power">--</span> W</p>
+                        <p>Voltage: <span id="cp-thermal-volt">--</span> V</p>
+                        <p>Current: <span id="cp-thermal-curr">--</span> A</p>
+                    </div>
+                    <div class="card">
+                        <h4>Battery</h4>
+                        <p>Power: <span id="cp-batt-power">--</span> W</p>
+                        <p>Voltage: <span id="cp-batt-volt">--</span> V</D>
+                        <p>Current: <span id="cp-batt-curr">--</span> A</p>
+                        <p>SoC: <span id="cp-batt-soc">--</span> %</p>
+                    </div>
+
+                    <!-- Load Management Table -->
+                    <div class="card card-full-width">
+                        <h3>Load Management</h3>
+                        <table class="load-table">
+                            <thead>
+                                <tr>
+                                    <th>Name</th><th>Power</th><th>State</th><th>Command</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>Low Priority Load</td>
+                                    <td><span id="cp-load-low-power">--</span> W</td>
+                                    <td><span id="cp-load-low-status">--</span></td>
+                                    <td>
+                                        <button class="btn-toggle-cmd" data-load="low" data-cmd="on">On</button>
+                                        <button class="btn-toggle-cmd" data-load="low" data-cmd="off">Off</button>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td>Medium Priority Load</td>
+                                    <td><span id="cp-load-med-power">--</span> W</td>
+                                    <td><span id="cp-load-med-status">--</span></td>
+                                    <td>
+                                        <button class="btn-toggle-cmd" data-load="med" data-cmd="on">On</button>
+                                        <button class="btn-toggle-cmd" data-load="med" data-cmd="off">Off</button>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td>High Priority Load</td>
+                                    <td><span id="cp-load-high-power">--</span> W</td>
+                                    <td><span id="cp-load-high-status">--</span></td>
+                                    <td>
+                                        <button class="btn-toggle-cmd" data-load="high" data-cmd="on">On</button>
+                                        <button class="btn-toggle-cmd" data-load="high" data-cmd="off">Off</button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div class="mode-control">
+                            <h4>System Mode:</h4>
+                            <button class="btn" data-mode="normal">Normal</button>
+                            <button class="btn" data-mode="eco">Eco</button>
+                            <button class="btn" data-mode="boost">Boost</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===== PAGE 3: HISTORY (New) ===== -->
+            <section class="page-content" id="history" style="display: none;">
+                <div class="page-header">
+                    <h2>History</h2>
+                </div>
+                <div class="card-grid-main">
+                    <div class="card">
+                        <h4>Solar</h4>
+                        <p>Total Supplied: <span id="hist-solar-total">--</span> kWh</p>
+                        <button class="btn btn-small btn-history-graph" data-id="solar">More...</button>
+                    </div>
+                    <div class="card">
+                        <h4>Thermal</h4>
+                        <p>Total Supplied: <span id="hist-thermal-total">--</span> kWh</p>
+                        <button class="btn btn-small btn-history-graph" data-id="thermal">More...</button>
+                    </div>
+                    <div class="card">
+                        <h4>Battery</h4>
+                        <p>Avg SoC: <span id="hist-batt-avg">--</span> %</p>
+                        <button class="btn btn-small btn-history-graph" data-id="battery">More...</button>
+                    </div>
+                    <div class="card">
+                        <h4>Low Load</h4>
+                        <p>Total Consumed: <span id="hist-low-total">--</span> kWh</p>
+                        <button class="btn btn-small btn-history-graph" data-id="load-low">More...</button>
+                    </div>
+                    <div class="card">
+                        <h4>Medium Load</h4>
+                        <p>Total Consumed: <span id="hist-med-total">--</span> kWh</p>
+                        <button class="btn btn-small btn-history-graph" data-id="load-med">More...</button>
+                    </div>
+                    <div class="card">
+                        <h4>High Load</h4>
+                        <p>Total Consumed: <span id="hist-high-total">--</span> kWh</p>
+                        <button class="btn btn-small btn-history-graph" data-id="load-high">More...</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ===== PAGE 4: SETTINGS ===== -->
+            <section class="page-content" id="settings" style="display: none;">
+                <div class="page-header">
+                    <h2>Settings</h2>
+                </div>
+                <div class="card-grid-main">
+                    <div class="card">
+                        <h3>Branding</h3>
+                        <label for="site-title-input">Site Title</label>
+                        <input type="text" id="site-title-input" value="Team Spark - Load Manager">
+                        <button class="btn" id="btn-save-title" style="margin-top: 10px;">Save</button>
+                    </div>
+                    
+                    <div class="card">
+                        <h3>Theme</h3>
+                        <p>Select your preferred mode.</p>
+                        <div class="btn-group theme-toggle">
+                            <button id="btn-theme-light" class="btn">Light</button>
+                            <button id="btn-theme-dark" class="btn">Dark</button>
+                        </div>
+                    </div>
+                    
+                    <div class="card">
+                        <h3>Accent Color</h3>
+                        <p>Choose your accent color.</p>
+                        <input type="color" id="accent-color-picker" class="accent-color-input" value="#6a5af9">
+                        <p class="color-value-display" id="color-value-display">rgb(106, 90, 249)</p>
+                    </div>
+
+                    <div class="card">
+                        <h3>Template (Layout)</h3>
+                        <p>Select your preferred layout.</p>
+                        <div class="btn-group layout-toggle">
+                            <button id="btn-layout-compact" class="btn">Compact</button>
+                            <button id="btn-layout-wide" class="btn">Wide</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- ===== ANALYTICS SIDEBAR (Graphs) ===== -->
+        <aside class="analytics-sidebar">
+            <h3>Analytics</h3>
+            
+            <div class="card">
+                <h4>Battery Percentage</h4>
+                <div class="chart-container">
+                    <canvas id="batteryChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card">
+                <h4>Low Load (W)</h4>
+                <div class="chart-container">
+                    <canvas id="lowLoadChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h4>Medium Load (W)</h4>
+                <div class="chart-container">
+                    <canvas id="medLoadChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card">
+                <h4>High Load (W)</h4>
+                <div class="chart-container">
+                    <canvas id="highLoadChart"></canvas>
+                </div>
+            </div>
+
+            <div classs="card">
+                <h4>Load Rating</h4>
+                <div class="load-rating">
+                    <div>
+                        <p>Low</p>
+                        <p>Avg: <span id="analytics-low-avg">0.00</span> W</p>
+                        <p>Peak: <span id="analytics-low-peak">0.00</span> W</p>
+                    </div>
+                    <div>
+                        <p>Medium</p>
+                        <p>Avg: <span id="analytics-med-avg">0.00</span> W</p>
+                        <p>Peak: <span id="analytics-med-peak">0.00</span> W</p>
+                    </div>
+                    <div>
+                        <p>High</p>
+                        <p>Avg: <span id="analytics-high-avg">0.00</span> W</p>
+                        <p>Peak: <span id="analytics-high-peak">0.00</span> W</p>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+    </div> <!-- end .container -->
+
+    <!-- ===== HISTORY GRAPH MODAL (Hidden by default) ===== -->
+    <div id="history-modal-backdrop" style="display: none;">
+        <div id="history-modal" class="card">
+            <div class="modal-header">
+                <h3 id="history-modal-title">History Graph</h3>
+                <button id="history-modal-close" class="btn-danger">&times;</button>
+            </div>
+            <div class="chart-container-modal">
+                <canvas id="historyChartCanvas"></canvas>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- External Libraries -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+
+    <!-- Your Application Logic -->
+    <script src="app.js"></script>
+</body>
+</html>
